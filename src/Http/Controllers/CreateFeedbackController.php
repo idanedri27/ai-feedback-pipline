@@ -3,7 +3,6 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers;
 
-use App\Http\HttpException;
 use App\Http\Request;
 use App\Http\Response;
 use App\Idempotency\IdempotencyStore;

@@ -3,7 +3,6 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers;
 
-use App\Http\HttpException;
 use App\Http\Request;
 use App\Http\Response;
 use App\Persistence\TaskRepository;
@@ -26,7 +25,7 @@ final class GetFeedbackController
     {
         $task = $this->tasks->find($params['task_id'] ?? '');
         if ($task === null) {
-            throw new HttpException(404, 'task not found');
+            return Response::json(['error' => 'task not found'], 404);
         }
 
         $payload = is_string($task['payload']) ? json_decode($task['payload'], true) : $task['payload'];
