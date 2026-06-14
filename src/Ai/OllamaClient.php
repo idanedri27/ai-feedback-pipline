@@ -28,10 +28,12 @@ final class OllamaClient implements AiClient
     {
         $prompt = $this->prompts->build($feedbackText);
         $lastError = 'unknown';
+        $lastRaw = null;
 
         for ($attempt = 0; $attempt <= $this->maxRetries; $attempt++) {
             try {
                 $raw = $this->call($prompt);
+                $lastRaw = $raw;
                 $decoded = json_decode($raw, true);
                 if (!is_array($decoded)) {
                     throw new AiException('Model did not return JSON: ' . substr($raw, 0, 200));
@@ -44,7 +46,7 @@ final class OllamaClient implements AiClient
                 $this->logger->error('ollama_attempt_failed', ['attempt' => $attempt, 'error' => $lastError]);
             }
         }
-        throw new AiException("LLM failed after retries: {$lastError}");
+        throw new AiException("LLM failed after retries: {$lastError}", $lastRaw);
     }
 
     /**

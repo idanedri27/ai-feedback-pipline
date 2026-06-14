@@ -58,7 +58,7 @@ final class Worker
             $this->logger->info('task_completed', ['task_id' => $taskId]);
         } catch (AiException $e) {
             if ($attempts >= $this->maxAttempts) {
-                $this->tasks->markFailed($taskId, $e->getMessage(), null);
+                $this->tasks->markFailed($taskId, $e->getMessage(), $e->rawOutput);
                 $this->queue->ack($taskId);
                 $this->logger->error('task_failed_terminal', ['task_id' => $taskId, 'error' => $e->getMessage()]);
             } else {
