@@ -11,6 +11,10 @@ use App\Support\Logger;
  */
 final class Kernel
 {
+    /**
+     * @param Router $router resolves a request to a handler
+     * @param Logger $logger records unhandled exceptions before returning 500
+     */
     public function __construct(
         private readonly Router $router,
         private readonly Logger $logger,
