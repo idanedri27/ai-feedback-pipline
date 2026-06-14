@@ -1,0 +1,83 @@
+services:
+  nginx:
+    image: nginx:1.27-alpine
+    ports:
+      - "8080:80"
+    volumes:
+      - ./docker/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./public:/app/public:ro
+    depends_on:
+      php:
+        condition: service_started
+    networks: [feedback-net]
+
+  php:
+    build:
+      context: .
+      dockerfile: docker/php.Dockerfile
+    env_file: .env
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks: [feedback-net]
+
+  worker:
+    build:
+      context: .
+      dockerfile: docker/php.Dockerfile
+    command: ["php", "bin/worker.php"]
+    restart: unless-stopped
+    env_file: .env
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      ollama:
+        condition: service_started
+    networks: [feedback-net]
+
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${DB_NAME:-feedback}
+      POSTGRES_USER: ${DB_USER:-feedback}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-feedback}
+    volumes:
+      - ./migrations/schema.sql:/docker-entrypoint-initdb.d/schema.sql:ro
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-feedback}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks: [feedback-net]
+
+  redis:
+    image: redis:7-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks: [feedback-net]
+
+  ollama:
+    image: ollama/ollama:latest
+    entrypoint: ["/bin/sh", "/ollama-entrypoint.sh"]
+    environment:
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-llama3.1:8b}
+    volumes:
+      - ./docker/ollama-entrypoint.sh:/ollama-entrypoint.sh:ro
+      - ollama:/root/.ollama
+    networks: [feedback-net]
+
+volumes:
+  pgdata:
+  ollama:
+
+networks:
+  feedback-net:
+    driver: bridge
