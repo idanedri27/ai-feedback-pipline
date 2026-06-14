@@ -101,6 +101,17 @@ final class Bootstrap
 
         $c->set(Kernel::class, fn (Container $c) => new Kernel($c->get(Router::class), $c->get(Logger::class)));
 
+        $c->set(\App\Worker\Worker::class, function (Container $c): \App\Worker\Worker {
+            $cfg = $c->get(Config::class);
+            return new \App\Worker\Worker(
+                $c->get(RedisQueue::class),
+                $c->get(PostgresTaskRepository::class),
+                $c->get(FeedbackAnalyzer::class),
+                $c->get(Logger::class),
+                $cfg->int('MAX_ATTEMPTS', 3),
+            );
+        });
+
         return $c;
     }
 }
