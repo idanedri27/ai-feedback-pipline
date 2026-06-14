@@ -36,10 +36,12 @@ final class Response
     /** Emit status line, headers and body to the active SAPI. */
     public function send(): void
     {
-        http_response_code($this->status);
         foreach ($this->headers as $name => $value) {
             header("{$name}: {$value}");
         }
+        // Assert status AFTER headers: emitting a `Location:` header makes PHP
+        // reset the status to 302, so a 202 + Location would otherwise leak as 302.
+        http_response_code($this->status);
         echo $this->body;
     }
 }
