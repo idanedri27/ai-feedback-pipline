@@ -64,4 +64,62 @@ final class CreateFeedbackControllerTest extends TestCase
             ->handle($this->req('k2', $big), []);
         self::assertSame(413, $res->status);
     }
+
+    public function test_new_request_sets_location_header_and_body(): void
+    {
+        $repo = new InMemoryTaskRepository();
+        $queue = new InMemoryQueue();
+        $res = $this->controller($repo, $queue)
+            ->handle($this->req('kL', '{"customer_id":42,"feedback_text":"hello"}'), []);
+
+        self::assertSame(202, $res->status);
+
+        $body = json_decode($res->body, true);
+        self::assertIsArray($body);
+        self::assertNotEmpty($body['task_id']);
+        self::assertSame('pending', $body['status']);
+
+        $expectedLocation = '/api/v1/feedback/' . $body['task_id'];
+        self::assertSame($expectedLocation, $res->headers['Location']);
+    }
+
+    public function test_conflict_same_key_different_payload_returns_409(): void
+    {
+        $repo = new InMemoryTaskRepository();
+        $queue = new InMemoryQueue();
+        $c = $this->controller($repo, $queue);
+
+        $c->handle($this->req('kX', '{"customer_id":1,"feedback_text":"first"}'), []);
+        $second = $c->handle($this->req('kX', '{"customer_id":1,"feedback_text":"DIFFERENT"}'), []);
+
+        self::assertSame(409, $second->status);
+    }
+
+    public function test_in_flight_returns_409_with_retry_after(): void
+    {
+        $redis = new ArrayRedis();
+        $idem = new IdempotencyStore($redis, 60);
+
+        // Simulate the reserved-but-not-committed window by calling begin() directly.
+        $customerId = 99;
+        $feedbackText = 'in-flight test';
+        $payload = ['customer_id' => $customerId, 'feedback_text' => $feedbackText];
+        $hash = hash('sha256', json_encode($payload, JSON_UNESCAPED_UNICODE) ?: '');
+        $idem->begin('kF', $hash);
+
+        // Build a controller that shares the same IdempotencyStore (already has 'kF' reserved).
+        $config = new Config(['MAX_FEEDBACK_BYTES' => '10000', 'IDEMPOTENCY_TTL' => '60']);
+        $controller = new CreateFeedbackController(
+            new InMemoryTaskRepository(),
+            new InMemoryQueue(),
+            $idem,
+            $config,
+        );
+
+        $body = json_encode(['customer_id' => $customerId, 'feedback_text' => $feedbackText]);
+        $res = $controller->handle($this->req('kF', $body), []);
+
+        self::assertSame(409, $res->status);
+        self::assertArrayHasKey('Retry-After', $res->headers);
+    }
 }
